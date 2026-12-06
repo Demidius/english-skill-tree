@@ -17,7 +17,7 @@ const phoneMQ = window.matchMedia('(max-width: 720px)');
 let db=null, local=false, profiles=[], current=null;
 // level coefficients (shared by all students, edited on the «Настройки» tab)
 const COEF_DEFAULT={rulesPractice:{ok:1}, review:{
-  newPerSession:20, hardPct:120, easyPct:130, maxIvl:365,
+  maxIvl:365,
   againMinutes:10, againJitterPct:10,
   hardJitterPct:10, goodJitterPct:15, easyJitterPct:20,
   level0Days:1, level1Days:2,
@@ -26,7 +26,7 @@ const COEF_DEFAULT={rulesPractice:{ok:1}, review:{
 }};
 const COEF_RANGE={
   'rulesPractice.ok':[0,3],
-  'review.newPerSession':[0,200], 'review.hardPct':[100,200], 'review.easyPct':[100,300], 'review.maxIvl':[180,3650],
+  'review.maxIvl':[180,3650],
   'review.againMinutes':[1,60], 'review.againJitterPct':[0,50],
   'review.hardJitterPct':[0,50],
   'review.goodJitterPct':[0,50],
@@ -39,7 +39,7 @@ const COEF_RANGE={
   'review.level10Days':[0.5,3650]
 };
 const COEF_STEP={
-  'review.newPerSession':5, 'review.hardPct':5, 'review.easyPct':5, 'review.maxIvl':30,
+  'review.maxIvl':30,
   'review.againMinutes':1, 'review.againJitterPct':5,
   'review.hardJitterPct':5,
   'review.goodJitterPct':5,
@@ -899,7 +899,7 @@ const G = (function(){
 
 // ================= WORDS mode =================
 const W = (function(){
-  const MAXL=10, REVL=5, SESSION=Infinity;
+  const MAXL=10, REVL=5;
   const STATUS_LABEL={not_started:'не начато', learning:'изучаю', review:'повторяю', known:'знаю', mastered:'закреплено'};
   function slug(s){ return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'w'; }
   function parseWords(s){
@@ -947,13 +947,8 @@ const W = (function(){
   function band(l){ return l>=MAXL?'m':l>=8?'k':l>=REVL?'r':l>0?'l':'0'; }
   // spaced repetition: Anki-like SM-2; the 0–10 level is derived from the current interval
   const DAY=864e5, MIN=6e4;
+  // интервалы для старых записей без срока (перенос прогресса из прежнего формата)
   const IVL_FOR_LEVEL=[0,0,1,2.5,5,10,17,30,60,120,180];
-  function lvFromIvl(ivl, seen){
-    if(ivl>=180) return 10; if(ivl>=90) return 9; if(ivl>=45) return 8; if(ivl>=25) return 7; if(ivl>=14) return 6;
-    if(ivl>=7) return 5; if(ivl>=4) return 4; if(ivl>=2) return 3; if(ivl>=1) return 2; return seen?1:0;
-  }
-  // largest interval that still keeps the current level (e.g. 1.9 days for level 2)
-  function lvlCeil(ivl){ for(const t of [2,4,7,14,25,45,90,180]) if(ivl<t) return t-0.1; return Infinity; }
   // due dates of 1+ day fall on the start of a "study day" (04:00 local), like Anki
   function dueDay(now, days){ const d=new Date(now-4*36e5); d.setDate(d.getDate()+days); d.setHours(4,0,0,0); return d.getTime(); }
   // Оценки двигают уровень на фиксированный шаг: «Забыл» −2, «Трудно» 0, «Хорошо» +1, «Отлично» +2.
@@ -1331,7 +1326,7 @@ const W = (function(){
     const ws=CARDS[id].words,now=Date.now();
     const open=ws.filter(w=>{const r=rec(id,w.k);return isNew(r)||isDue(r,now);});
     const pool=shuffle(open).sort((a,b)=>{const ra=rec(id,a.k),rb=rec(id,b.k);return ra[0]-rb[0]||ra[1]-rb[1];});
-    return {words:pool.slice(0,SESSION),review:!open.some(w=>isNew(rec(id,w.k)))};
+    return {words:pool,review:!open.some(w=>isNew(rec(id,w.k)))};
   }
   function openLocked(id){
     const c=CARDS[id], lk=c.level, br=W_BRANCHES.find(x=>x.key===c.branch), ids=mainIds(c.branch, lk), pct=mainPct(c.branch, lk);
@@ -1366,6 +1361,14 @@ const W = (function(){
     if(S.course){ const lesson=BEGINNER_COURSE.find(l=>l.id===S.course); return mHead((lesson.bookTitle||'Beginner')+' · '+lesson.label+' · '+(S.part==='extra'?'Дополнительная лексика':S.part==='all'?'Все слова':'Базовая лексика'),S.section==null?lesson.title:lesson.sections[S.section].title); }
     return mHead(KIND_NAME[S.kind]||'Повторение', lvLabel(S.lvs));
   }
+  // «1A» → 1.1, «10B» → 10.2, «PE 3» → 6.9 (Practical English идёт после каждых двух уроков); без урока — в конец уровня
+  function lessonOrder(src){
+    const s=String(src||'').toUpperCase().replace(/^(PI|INT)\s+/,'');
+    let m=s.match(/^PE\s*(\d{1,2})$/); if(m) return 2*m[1]+0.9;
+    m=s.match(/^(\d{1,2})([A-C])$/); if(m) return +m[1]+(m[2].charCodeAt(0)-64)/10;
+    return 99;
+  }
+  function newOrder(w){ const c=CARDS[w.tid]; return LEVELS.findIndex(l=>l.key===c.level)*100+lessonOrder(c.src); }
   function openReview(kind, lks){
     if(needProfile()) return;
     lks=(lks||rvLv).slice(); if(!lks.length) return;
@@ -1374,7 +1377,10 @@ const W = (function(){
       q=lvWords(lks,'all').filter(w=>{ const r=rec(w.tid,w.k); return isDue(r,now); })
         .sort((x,y)=>(rec(x.tid,x.k)[3]||0)-(rec(y.tid,y.k)[3]||0));
     } else {
-      q=shuffle(lvWords(lks,kind).filter(w=>isNew(rec(w.tid,w.k))));
+      // новые слова — по порядку учебников: A1 → B2, внутри уровня по урокам, внутри урока как в списке
+      q=lvWords(lks,kind).filter(w=>isNew(rec(w.tid,w.k)));
+      const pos=new Map(q.map((w,i)=>[w,i]));
+      q.sort((x,y)=>newOrder(x)-newOrder(y)||pos.get(x)-pos.get(y));
     }
     S={mode:'session', lv:lvLabel(lks), lvs:lks, kind, queue:q, wait:[], done:0, flipped:false, start:{}, fails:{}, seen:[], hist:[]};
     q.forEach(w=>{ S.start[w.tid+'|'+w.k]=lvl(w.tid,w.k); });
@@ -1415,7 +1421,7 @@ const W = (function(){
   const rv=el('section','review-panel');
   rv.setAttribute('aria-label','Повторение слов');
   function renderPanel(){
-    const c=rvCounts(rvLv), none=!rvLv.length, NP=COEF.review.newPerSession;
+    const c=rvCounts(rvLv), none=!rvLv.length;
     rv.innerHTML='<div class="rv-head"><h2 class="rv-title">Повторение слов</h2>'+
       '<p class="rv-sub">Как в Anki: слово возвращается, когда подходит срок. Выбери уровни — кнопки работают по включённым.</p></div>'+
       '<div class="rv-lvls" role="group" aria-label="Уровни">'+LEVELS.map(l=>{ const on=rvLv.includes(l.key);

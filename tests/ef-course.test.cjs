@@ -40,9 +40,9 @@ test('progress from the old A1 topics carries over',()=>{
 });
 
 
-test('A1 demonstrative translation prompts clarify object distance',()=>{
-  const entries=cards('A1').flatMap(c=>c[3].split(';').map(r=>r.split('|')));
-  const translation=en=>entries.find(r=>r[0].trim()===en)?.[1]?.trim();
-  assert.equal(translation("What's that?"),'Что это? (предмет далеко)');
-  assert.equal(translation('How much is that?'),'Сколько это стоит? (предмет далеко)');
+test('demonstrative translation prompts clarify object distance',()=>{
+  const translation=(lv,en)=>cards(lv).flatMap(c=>c[3].split(';').map(r=>r.split('|'))).find(r=>r[0].trim()===en)?.[1]?.trim();
+  assert.equal(translation('A1',"What's that?"),'Что это? (предмет далеко)');
+  // «How much is that?» — из Elementary, Practical English 2 «Buying a coffee», то есть уровень A2
+  assert.equal(translation('A2','How much is that?'),'Сколько это стоит? (предмет далеко)');
 });

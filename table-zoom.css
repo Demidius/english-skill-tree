@@ -7,6 +7,21 @@
 .tree-zoom .tz-hint { margin-left: 8px; font-size: .72rem; color: var(--muted); }
 @media (max-width: 999px) { .tree-zoom .tz-hint { display: none; } }
 
+/* Масштаб через transform: таблица раскладывается один раз в натуральном размере,
+   обёртка .tz-sizer задаёт видимый размер (натуральный × масштаб) для прокрутки и высоты страницы. */
+.tz-sizer.on { position: relative; overflow: clip; }
+.tz-sizer.on > .tree { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* Колонка уровней прилипает к левому краю: sticky внутри масштабированной таблицы считает сдвиг
+   без учёта масштаба, поэтому сдвигаем её сами — анимацией, привязанной к горизонтальной прокрутке. */
+.tree-scroll.tz-on { scroll-timeline: --tz-x x; }
+.tz-sizer.on > .tree > .lvl-label,
+.tz-sizer.on > .tree > .corner { position: relative; }
+@supports (animation-timeline: scroll()) {
+  .tz-sizer.on > .tree > .lvl-label,
+  .tz-sizer.on > .tree > .corner { animation: tz-stick linear both; animation-timeline: --tz-x; }
+}
+@keyframes tz-stick { from { transform: translateX(0); } to { transform: translateX(var(--tz-max, 0px)); } }
+
 /* Keep search and table controls together; results still use the full row width. */
 .study-search.study-search-with-zoom { max-width: none; padding-inline: 0; }
 .study-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
