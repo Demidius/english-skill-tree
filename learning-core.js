@@ -96,6 +96,8 @@ const SkillCore = (() => {
     }
     return {tag:parts[1].toUpperCase(),items};
   }
+  // неправильные причастия прошедшего времени: после них 's читается как has
+  const PARTICIPLE=/^(been|got|gotten|gone|done|seen|had|made|taken|given|eaten|written|known|shown|grown|thrown|flown|drawn|driven|ridden|broken|chosen|spoken|stolen|forgotten|fallen|begun|swum|drunk|sung|run|come|become|bought|brought|caught|taught|thought|found|left|lost|met|paid|said|sold|sent|spent|told|understood|won|heard|felt|kept|slept|built|put|read|cut|hit|let|shut|worn|torn|woken|hidden|bitten|beaten|forgiven|risen|shaken|fought|held|stood|sat|led|fed|hurt|meant|dreamt|learnt|burnt)$/;
   function contractionVariants(text) {
     const norm=s=>String(s).toLowerCase().replace(/[’\x60ʼ]/g,"'").replace(/[^a-z0-9' ]+/g,' ').replace(/\s+/g,' ').trim().replace(/^(to|a|an|the) /,'');
     let s=norm(text);
@@ -104,8 +106,13 @@ const SkillCore = (() => {
     s=s.replace(/\b(\w+)'d\b/g,(m,p,offset,whole)=>p+(/^\s+(better|been|got|had|done|seen|eaten|gone)\b/.test(whole.slice(offset+m.length))?' had':' would'));
     const rules=[[/\bcan't\b/g,'cannot'],[/\bcan not\b/g,'cannot'],[/\bwon't\b/g,'will not'],[/\bshan't\b/g,'shall not'],[/\blet's\b/g,'let us'],[/\b(\w+)n't\b/g,'$1 not'],[/\b(\w+)'m\b/g,'$1 am'],[/\b(\w+)'re\b/g,'$1 are'],[/\b(\w+)'ve\b/g,'$1 have'],[/\b(\w+)'ll\b/g,'$1 will']];
     rules.forEach(([re,replacement])=>{s=s.replace(re,replacement);});
-    // «Her hair's blonde.»: у существительного 's бывает и is — принимаем оба прочтения.
+    // «He's done it.», «She's gone home.»: перед причастием 's — это has. Основное прочтение (is) остаётся,
+    // has добавляется вторым вариантом: «He has done it» тоже верно.
+    const hasForm=s.replace(/\b(it|he|she|that|there|what|where|who|how) is (\w+)(?=( \w)?)/g,(m,p,w,next)=>
+      PARTICIPLE.test(w)||(/^\w{2,}ed$/.test(w)&&next)?p+' has '+w:m);
     const out=new Set([s.replace(/'/g,'')]);
+    if(hasForm!==s) out.add(hasForm.replace(/'/g,''));
+    // «Her hair's blonde.»: у существительного 's бывает и is — принимаем оба прочтения.
     if(/\w's\b/.test(s)) out.add(s.replace(/\b(\w+)'s\b/g,'$1 is').replace(/'/g,''));
     return out;
   }

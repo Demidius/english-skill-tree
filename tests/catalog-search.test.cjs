@@ -4,7 +4,9 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const Search=require('../catalog-search.js');
 const context=vm.createContext({console});
 for(const file of ['learning-core.js','data-words.js','data-wordex.js','data-wordtr.js','data-exru.js','data-grammar.js','data-patch.js','fixes.js','data-a1-phrases.js','data-word-dedupe.js','data-beginner-course.js','beginner-curriculum.js','data-beginner-core.js','beginner-core.js']){
-  vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),context);
+  // старый набор данных Beginner хранится в tests/fixtures/legacy как фиксированный пример для проверки поиска
+  const legacy=path.join(__dirname,'fixtures','legacy',file);
+  vm.runInContext(fs.readFileSync(fs.existsSync(legacy)?legacy:path.join(__dirname,'..',file),'utf8'),context);
 }
 const data=JSON.parse(vm.runInContext('JSON.stringify({wordBranches:W_BRANCHES,course:BEGINNER_COURSE,grammarBranches:G_BRANCHES})',context));
 const index=Search.createIndex(data),find=(q,scope)=>Search.find(index,q,scope);

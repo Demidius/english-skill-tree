@@ -2,7 +2,8 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const Core=require('../learning-core.js');
-const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8').replace(/\r\n/g,'\n');
+// старые файлы данных (больше не загружаются сайтом) лежат в tests/fixtures/legacy как фиксированный пример
+const read=p=>{const legacy=path.join(__dirname,'fixtures','legacy',p);return fs.readFileSync(fs.existsSync(legacy)?legacy:path.join(__dirname,'..',p),'utf8').replace(/\r\n/g,'\n');};
 const app=read('app.js'),json=v=>JSON.parse(JSON.stringify(v));
 function clock(){let n=0;const jobs=new Map();return {jobs,setTimer(fn,delay){jobs.set(++n,{fn,delay});return n},clearTimer(id){jobs.delete(id)}};}
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};}
@@ -197,4 +198,12 @@ test('topic sessions select only new or due words, including due level-10 words'
 test('empty CEFR filters remain empty after reloading',()=>{
  const expr=app.match(/let rvLv=(.*);\n/)[1],c={lsGet:()=>'',RVKEY:'test',LEVELS:['A1','A2','B1','B2'].map(key=>({key}))};
  assert.deepEqual(json(vm.runInNewContext(expr,c)),[]);
+});
+test("'s before a past participle also accepts has",()=>{
+ const v=t=>[...Core.contractionVariants(t)];
+ assert.ok(v("He's done it.").includes('he has done it'));
+ assert.ok(v("She's gone home.").includes('she has gone home'));
+ assert.ok(v("He's worked here for years.").includes('he has worked here for years'));
+ assert.deepEqual(v("It's raining."),['it is raining']);
+ assert.deepEqual(v("She's tired."),['she is tired']);
 });
